@@ -814,201 +814,199 @@ function AppContent() {
   };
 
   return (
-    <AuthProvider>
-      <div className="min-h-screen bg-gray-50">
-        <Header onAuthClick={() => setAuthModalOpen(true)} />
-        
-        {/* Hero Section - Only show when not authenticated */}
-        {!user && <HeroSection onAuthClick={() => setAuthModalOpen(true)} />}
+    <div className="min-h-screen bg-gray-50">
+      <Header onAuthClick={() => setAuthModalOpen(true)} />
+      
+      {/* Hero Section - Only show when not authenticated */}
+      {!user && <HeroSection onAuthClick={() => setAuthModalOpen(true)} />}
 
-        {/* Main Content */}
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          {user ? (
-            // Authenticated User Dashboard
-            <div className="space-y-8">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h1 className="text-3xl font-bold text-gray-900">Welcome back!</h1>
-                  <p className="text-gray-600">Continue your learning journey</p>
-                </div>
-                <Avatar className="h-16 w-16">
-                  <AvatarImage src={`https://ui-avatars.com/api/?name=${encodeURIComponent(user.email)}&size=64`} />
-                  <AvatarFallback>{user.email.charAt(0).toUpperCase()}</AvatarFallback>
-                </Avatar>
+      {/* Main Content */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        {user ? (
+          // Authenticated User Dashboard
+          <div className="space-y-8">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-bold text-gray-900">Welcome back!</h1>
+                <p className="text-gray-600">Continue your learning journey</p>
               </div>
+              <Avatar className="h-16 w-16">
+                <AvatarImage src={`https://ui-avatars.com/api/?name=${encodeURIComponent(user.email)}&size=64`} />
+                <AvatarFallback>{user.email.charAt(0).toUpperCase()}</AvatarFallback>
+              </Avatar>
+            </div>
 
-              <Tabs value={activeTab} onValueChange={setActiveTab}>
-                <TabsList className="grid w-full grid-cols-3">
-                  <TabsTrigger value="my-courses">My Courses</TabsTrigger>
-                  <TabsTrigger value="all-courses">All Courses</TabsTrigger>
-                  <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
-                </TabsList>
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="my-courses">My Courses</TabsTrigger>
+                <TabsTrigger value="all-courses">All Courses</TabsTrigger>
+                <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
+              </TabsList>
 
-                <TabsContent value="my-courses" className="space-y-6">
-                  <h2 className="text-2xl font-bold">My Learning</h2>
-                  {myCourses.length === 0 ? (
-                    <Card className="text-center py-12">
-                      <CardContent>
-                        <Book className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-                        <h3 className="text-lg font-semibold text-gray-600 mb-2">No courses enrolled yet</h3>
-                        <p className="text-gray-500 mb-6">Start your learning journey by enrolling in a course.</p>
-                        <Button onClick={() => setActiveTab('all-courses')}>
-                          Browse Courses
-                        </Button>
+              <TabsContent value="my-courses" className="space-y-6">
+                <h2 className="text-2xl font-bold">My Learning</h2>
+                {myCourses.length === 0 ? (
+                  <Card className="text-center py-12">
+                    <CardContent>
+                      <Book className="h-16 w-16 text-gray-400 mx-auto mb-4" />
+                      <h3 className="text-lg font-semibold text-gray-600 mb-2">No courses enrolled yet</h3>
+                      <p className="text-gray-500 mb-6">Start your learning journey by enrolling in a course.</p>
+                      <Button onClick={() => setActiveTab('all-courses')}>
+                        Browse Courses
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <CourseGrid 
+                    courses={myCourses} 
+                    onCourseSelect={handleCourseSelect}
+                    onEnroll={handleEnroll}
+                  />
+                )}
+              </TabsContent>
+
+              <TabsContent value="all-courses" className="space-y-6">
+                {/* Filters */}
+                <div className="flex flex-wrap gap-4 items-center justify-between">
+                  <h2 className="text-2xl font-bold">Discover Courses</h2>
+                  
+                  <div className="flex flex-wrap gap-4">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                      <Input
+                        placeholder="Search courses..."
+                        value={filters.search}
+                        onChange={(e) => setFilters({...filters, search: e.target.value})}
+                        className="pl-10 w-64"
+                      />
+                    </div>
+                    
+                    <Select 
+                      value={filters.level} 
+                      onValueChange={(value) => setFilters({...filters, level: value})}
+                    >
+                      <SelectTrigger className="w-40">
+                        <SelectValue placeholder="Level" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">All Levels</SelectItem>
+                        <SelectItem value="beginner">Beginner</SelectItem>
+                        <SelectItem value="intermediate">Intermediate</SelectItem>
+                        <SelectItem value="advanced">Advanced</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {loading ? (
+                  <div className="text-center py-12">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+                    <p className="mt-4 text-gray-600">Loading courses...</p>
+                  </div>
+                ) : (
+                  <CourseGrid 
+                    courses={courses} 
+                    onCourseSelect={handleCourseSelect}
+                    onEnroll={handleEnroll}
+                  />
+                )}
+              </TabsContent>
+
+              <TabsContent value="dashboard">
+                <div className="space-y-6">
+                  <h2 className="text-2xl font-bold">Learning Dashboard</h2>
+                  
+                  <div className="grid md:grid-cols-3 gap-6">
+                    <Card>
+                      <CardContent className="p-6">
+                        <div className="flex items-center space-x-4">
+                          <div className="w-12 h-12 bg-indigo-100 rounded-full flex items-center justify-center">
+                            <BookOpen className="h-6 w-6 text-indigo-600" />
+                          </div>
+                          <div>
+                            <div className="text-2xl font-bold">{myCourses.length}</div>
+                            <div className="text-gray-600">Enrolled Courses</div>
+                          </div>
+                        </div>
                       </CardContent>
                     </Card>
-                  ) : (
-                    <CourseGrid 
-                      courses={myCourses} 
-                      onCourseSelect={handleCourseSelect}
-                      onEnroll={handleEnroll}
-                    />
-                  )}
-                </TabsContent>
 
-                <TabsContent value="all-courses" className="space-y-6">
-                  {/* Filters */}
-                  <div className="flex flex-wrap gap-4 items-center justify-between">
-                    <h2 className="text-2xl font-bold">Discover Courses</h2>
-                    
-                    <div className="flex flex-wrap gap-4">
-                      <div className="relative">
-                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                        <Input
-                          placeholder="Search courses..."
-                          value={filters.search}
-                          onChange={(e) => setFilters({...filters, search: e.target.value})}
-                          className="pl-10 w-64"
-                        />
-                      </div>
-                      
-                      <Select 
-                        value={filters.level} 
-                        onValueChange={(value) => setFilters({...filters, level: value})}
-                      >
-                        <SelectTrigger className="w-40">
-                          <SelectValue placeholder="Level" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="">All Levels</SelectItem>
-                          <SelectItem value="beginner">Beginner</SelectItem>
-                          <SelectItem value="intermediate">Intermediate</SelectItem>
-                          <SelectItem value="advanced">Advanced</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    <Card>
+                      <CardContent className="p-6">
+                        <div className="flex items-center space-x-4">
+                          <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
+                            <Trophy className="h-6 w-6 text-green-600" />
+                          </div>
+                          <div>
+                            <div className="text-2xl font-bold">
+                              {myCourses.filter(c => c.enrollment?.progress >= 100).length}
+                            </div>
+                            <div className="text-gray-600">Completed</div>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    <Card>
+                      <CardContent className="p-6">
+                        <div className="flex items-center space-x-4">
+                          <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center">
+                            <Clock className="h-6 w-6 text-purple-600" />
+                          </div>
+                          <div>
+                            <div className="text-2xl font-bold">
+                              {myCourses.reduce((total, course) => total + (course.duration_hours || 0), 0)}h
+                            </div>
+                            <div className="text-gray-600">Learning Time</div>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
                   </div>
-
-                  {loading ? (
-                    <div className="text-center py-12">
-                      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
-                      <p className="mt-4 text-gray-600">Loading courses...</p>
-                    </div>
-                  ) : (
-                    <CourseGrid 
-                      courses={courses} 
-                      onCourseSelect={handleCourseSelect}
-                      onEnroll={handleEnroll}
-                    />
-                  )}
-                </TabsContent>
-
-                <TabsContent value="dashboard">
-                  <div className="space-y-6">
-                    <h2 className="text-2xl font-bold">Learning Dashboard</h2>
-                    
-                    <div className="grid md:grid-cols-3 gap-6">
-                      <Card>
-                        <CardContent className="p-6">
-                          <div className="flex items-center space-x-4">
-                            <div className="w-12 h-12 bg-indigo-100 rounded-full flex items-center justify-center">
-                              <BookOpen className="h-6 w-6 text-indigo-600" />
-                            </div>
-                            <div>
-                              <div className="text-2xl font-bold">{myCourses.length}</div>
-                              <div className="text-gray-600">Enrolled Courses</div>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-
-                      <Card>
-                        <CardContent className="p-6">
-                          <div className="flex items-center space-x-4">
-                            <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
-                              <Trophy className="h-6 w-6 text-green-600" />
-                            </div>
-                            <div>
-                              <div className="text-2xl font-bold">
-                                {myCourses.filter(c => c.enrollment?.progress >= 100).length}
-                              </div>
-                              <div className="text-gray-600">Completed</div>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-
-                      <Card>
-                        <CardContent className="p-6">
-                          <div className="flex items-center space-x-4">
-                            <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center">
-                              <Clock className="h-6 w-6 text-purple-600" />
-                            </div>
-                            <div>
-                              <div className="text-2xl font-bold">
-                                {myCourses.reduce((total, course) => total + (course.duration_hours || 0), 0)}h
-                              </div>
-                              <div className="text-gray-600">Learning Time</div>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    </div>
-                  </div>
-                </TabsContent>
-              </Tabs>
-            </div>
-          ) : (
-            // Public Course Catalog
-            <div className="space-y-8">
-              <div className="text-center space-y-4">
-                <h2 className="text-4xl font-bold text-gray-900">Featured Courses</h2>
-                <p className="text-xl text-gray-600">Discover amazing courses from expert instructors</p>
-              </div>
-              
-              {loading ? (
-                <div className="text-center py-12">
-                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
-                  <p className="mt-4 text-gray-600">Loading courses...</p>
                 </div>
-              ) : (
-                <CourseGrid 
-                  courses={courses.slice(0, 6)} 
-                  onCourseSelect={handleCourseSelect}
-                  onEnroll={handleEnroll}
-                />
-              )}
+              </TabsContent>
+            </Tabs>
+          </div>
+        ) : (
+          // Public Course Catalog
+          <div className="space-y-8">
+            <div className="text-center space-y-4">
+              <h2 className="text-4xl font-bold text-gray-900">Featured Courses</h2>
+              <p className="text-xl text-gray-600">Discover amazing courses from expert instructors</p>
             </div>
-          )}
-        </main>
+            
+            {loading ? (
+              <div className="text-center py-12">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+                <p className="mt-4 text-gray-600">Loading courses...</p>
+              </div>
+            ) : (
+              <CourseGrid 
+                courses={courses.slice(0, 6)} 
+                onCourseSelect={handleCourseSelect}
+                onEnroll={handleEnroll}
+              />
+            )}
+          </div>
+        )}
+      </main>
 
-        {/* Modals */}
-        <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
-        
-        <CourseDetailModal 
-          course={selectedCourse}
-          isOpen={courseDetailModalOpen}
-          onClose={() => setCourseDetailModalOpen(false)}
-          onEnroll={handleEnroll}
-        />
-        
-        <EnrollmentModal 
-          course={selectedCourse}
-          isOpen={enrollmentModalOpen}
-          onClose={() => setEnrollmentModalOpen(false)}
-        />
-      </div>
-    </AuthProvider>
+      {/* Modals */}
+      <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+      
+      <CourseDetailModal 
+        course={selectedCourse}
+        isOpen={courseDetailModalOpen}
+        onClose={() => setCourseDetailModalOpen(false)}
+        onEnroll={handleEnroll}
+      />
+      
+      <EnrollmentModal 
+        course={selectedCourse}
+        isOpen={enrollmentModalOpen}
+        onClose={() => setEnrollmentModalOpen(false)}
+      />
+    </div>
   );
 }
 
