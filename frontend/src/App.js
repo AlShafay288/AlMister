@@ -712,6 +712,14 @@ const EnrollmentModal = ({ course, isOpen, onClose }) => {
 
 // Main App Component
 function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
+  );
+}
+
+function AppContent() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [courseDetailModalOpen, setCourseDetailModalOpen] = useState(false);
   const [enrollmentModalOpen, setEnrollmentModalOpen] = useState(false);
