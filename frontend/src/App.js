@@ -496,7 +496,7 @@ const AuthModal = ({ isOpen, onClose }) => {
           {!isLogin && (
             <div className="space-y-2">
               <Label htmlFor="role">Role</Label>
-              <Select name="role" value={formData.role} onValueChange={(value) => setFormData({...formData, role: value})}>
+              <Select value={formData.role} onValueChange={(value) => setFormData({...formData, role: value})}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
