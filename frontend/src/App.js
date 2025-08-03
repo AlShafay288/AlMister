@@ -837,9 +837,10 @@ function AppContent() {
             </div>
 
             <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList className="grid w-full grid-cols-3">
+              <TabsList className={`grid w-full ${user.role === 'instructor' ? 'grid-cols-4' : 'grid-cols-3'}`}>
                 <TabsTrigger value="my-courses">My Courses</TabsTrigger>
                 <TabsTrigger value="all-courses">All Courses</TabsTrigger>
+                {user.role === 'instructor' && <TabsTrigger value="create-course">Create Course</TabsTrigger>}
                 <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
               </TabsList>
 
