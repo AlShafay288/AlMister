@@ -203,10 +203,7 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus:
-    - "Meeting management components for instructors"
-    - "Student meeting access interface"
-    - "Live Classes tab integration with courses"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
