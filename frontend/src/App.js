@@ -1600,13 +1600,17 @@ function AppContent() {
             <Tabs value={activeTab} onValueChange={setActiveTab}>
               <TabsList className={`grid w-full ${
                 user.role === 'admin' ? 'grid-cols-5' : 
-                user.role === 'instructor' ? 'grid-cols-4' : 'grid-cols-3'
+                user.role === 'instructor' ? 'grid-cols-5' : 'grid-cols-4'
               }`}>
                 <TabsTrigger value="my-courses">
                   {user.role === 'admin' ? 'All Courses' : 'My Courses'}
                 </TabsTrigger>
                 <TabsTrigger value="all-courses">
                   {user.role === 'admin' ? 'Course Catalog' : 'All Courses'}
+                </TabsTrigger>
+                <TabsTrigger value="live-classes">
+                  <Video className="h-4 w-4 mr-1" />
+                  Live Classes
                 </TabsTrigger>
                 {user.role === 'instructor' && <TabsTrigger value="create-course">Create Course</TabsTrigger>}
                 {user.role === 'admin' && (
