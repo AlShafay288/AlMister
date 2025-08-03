@@ -131,6 +131,34 @@ const api = {
 
   // Analytics
   getDashboard: () => api.request('/api/analytics/dashboard'),
+
+  // Meeting endpoints
+  createMeeting: (meetingData) => api.request('/api/meetings', {
+    method: 'POST',
+    body: JSON.stringify(meetingData),
+  }),
+
+  getMeetings: (courseId) => {
+    const params = courseId ? `?course_id=${courseId}` : '';
+    return api.request(`/api/meetings${params}`);
+  },
+
+  getMeeting: (meetingId) => api.request(`/api/meetings/${meetingId}`),
+
+  updateMeeting: (meetingId, meetingData) => api.request(`/api/meetings/${meetingId}`, {
+    method: 'PUT',
+    body: JSON.stringify(meetingData),
+  }),
+
+  deleteMeeting: (meetingId) => api.request(`/api/meetings/${meetingId}`, {
+    method: 'DELETE',
+  }),
+
+  joinMeeting: (meetingId) => api.request(`/api/meetings/${meetingId}/join`, {
+    method: 'POST',
+  }),
+
+  getCourseMeetings: (courseId) => api.request(`/api/courses/${courseId}/meetings`),
 };
 
 // Header Component
