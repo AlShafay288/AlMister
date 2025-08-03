@@ -805,9 +805,9 @@ const CourseCreationForm = () => {
 
             <div className="space-y-2">
               <Label htmlFor="level">Difficulty Level</Label>
-              <Select value={formData.level} onValueChange={(value) => setFormData({...formData, level: value})}>
+              <Select value={formData.level || "beginner"} onValueChange={(value) => setFormData({...formData, level: value})}>
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select level" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="beginner">Beginner</SelectItem>
