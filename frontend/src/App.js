@@ -1249,6 +1249,21 @@ function AppContent() {
                 )}
               </TabsContent>
 
+              {user.role === 'instructor' && (
+                <TabsContent value="create-course" className="space-y-6">
+                  <div className="flex items-center space-x-4">
+                    <div className="w-12 h-12 bg-indigo-100 rounded-full flex items-center justify-center">
+                      <BookOpen className="h-6 w-6 text-indigo-600" />
+                    </div>
+                    <div>
+                      <h2 className="text-2xl font-bold text-gray-900">Create New Course</h2>
+                      <p className="text-gray-600">Build and publish your course to start earning</p>
+                    </div>
+                  </div>
+                  <CourseCreationForm />
+                </TabsContent>
+              )}
+
               <TabsContent value="dashboard">
                 <div className="space-y-6">
                   <h2 className="text-2xl font-bold">Learning Dashboard</h2>
