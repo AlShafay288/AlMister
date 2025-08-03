@@ -761,7 +761,7 @@ const CourseCreationForm = () => {
 
             <div className="space-y-2">
               <Label htmlFor="category">Category *</Label>
-              <Select name="category" value={formData.category} onValueChange={(value) => setFormData({...formData, category: value})}>
+              <Select value={formData.category} onValueChange={(value) => setFormData({...formData, category: value})}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select category" />
                 </SelectTrigger>
