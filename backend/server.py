@@ -211,7 +211,7 @@ async def get_courses(category: Optional[str] = None, level: Optional[str] = Non
 
 @app.get("/api/courses/{course_id}")
 async def get_course(course_id: str):
-    course = await courses_collection.find_one({"id": course_id})
+    course = await courses_collection.find_one({"id": course_id}, {"_id": 0})
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
     return course
