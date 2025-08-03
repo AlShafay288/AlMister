@@ -274,13 +274,13 @@ async def enroll_course(course_id: str, enrollment_data: EnrollmentRequest, curr
 
 @app.get("/api/my-courses")
 async def get_my_courses(current_user: dict = Depends(get_current_user)):
-    enrollments = await enrollments_collection.find({"user_id": current_user["id"]}).to_list(100)
+    enrollments = await enrollments_collection.find({"user_id": current_user["id"]}, {"_id": 0}).to_list(100)
     course_ids = [enrollment["course_id"] for enrollment in enrollments]
     
     if not course_ids:
         return {"courses": []}
     
-    courses = await courses_collection.find({"id": {"$in": course_ids}}).to_list(100)
+    courses = await courses_collection.find({"id": {"$in": course_ids}}, {"_id": 0}).to_list(100)
     
     # Merge enrollment info with course info
     for course in courses:
