@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Progress } from './components/ui/progress';
 import { Avatar, AvatarFallback, AvatarImage } from './components/ui/avatar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select';
-import { Clock, Users, Star, Play, BookOpen, Trophy, DollarSign, User, LogOut, Menu, X, Search, Filter, CheckCircle, PlayCircle, Book, Award } from 'lucide-react';
+import { Clock, Users, Star, Play, BookOpen, Trophy, DollarSign, User, LogOut, Menu, X, Search, Filter, CheckCircle, PlayCircle, Book, Award, Video, Calendar, CalendarPlus, ExternalLink, Trash2 } from 'lucide-react';
 
 // Context for authentication
 const AuthContext = createContext();
