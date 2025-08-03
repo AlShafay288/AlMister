@@ -116,6 +116,49 @@ class CheckoutRequest(BaseModel):
     course_id: str
     package_type: str
 
+class Meeting(BaseModel):
+    id: Optional[str] = None
+    course_id: str
+    instructor_id: Optional[str] = None
+    title: str
+    description: Optional[str] = None
+    platform: str = Field(..., pattern="^(zoom|teams)$")  # zoom or teams
+    meeting_type: str = Field(default="scheduled", pattern="^(instant|scheduled|recurring)$")
+    start_time: datetime
+    duration_minutes: int = Field(..., gt=0, le=480)  # max 8 hours
+    timezone: str = "UTC"
+    meeting_url: Optional[str] = None
+    meeting_id: Optional[str] = None  # Platform-specific meeting ID
+    meeting_password: Optional[str] = None
+    waiting_room: bool = True
+    auto_record: bool = False
+    allow_join_before_host: bool = False
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    status: str = Field(default="scheduled", pattern="^(scheduled|active|completed|cancelled)$")
+
+class MeetingCreate(BaseModel):
+    course_id: str
+    title: str
+    description: Optional[str] = None
+    platform: str = Field(..., pattern="^(zoom|teams)$")
+    meeting_type: str = Field(default="scheduled", pattern="^(instant|scheduled|recurring)$")
+    start_time: datetime
+    duration_minutes: int = Field(..., gt=0, le=480)
+    timezone: str = "UTC"
+    meeting_password: Optional[str] = None
+    waiting_room: bool = True
+    auto_record: bool = False
+    allow_join_before_host: bool = False
+
+class MeetingParticipant(BaseModel):
+    meeting_id: str
+    user_id: str
+    role: str = Field(..., pattern="^(host|participant)$")
+    joined_at: Optional[datetime] = None
+    left_at: Optional[datetime] = None
+    duration_minutes: Optional[int] = 0
+
 # Utility functions
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
