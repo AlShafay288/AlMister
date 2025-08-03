@@ -32,6 +32,11 @@ quiz_attempts_collection = db.quiz_attempts
 progress_collection = db.progress
 payment_transactions_collection = db.payment_transactions
 
+# Meeting collections
+meetings_collection = db.meetings
+meeting_participants_collection = db.meeting_participants
+meeting_recordings_collection = db.meeting_recordings
+
 # FastAPI app
 app = FastAPI(title="EDUZONE API", description="Educational Platform API")
 
