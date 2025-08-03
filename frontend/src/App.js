@@ -1181,10 +1181,24 @@ function AppContent() {
             </div>
 
             <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList className={`grid w-full ${user.role === 'instructor' ? 'grid-cols-4' : 'grid-cols-3'}`}>
-                <TabsTrigger value="my-courses">My Courses</TabsTrigger>
-                <TabsTrigger value="all-courses">All Courses</TabsTrigger>
+              <TabsList className={`grid w-full ${
+                user.role === 'admin' ? 'grid-cols-5' : 
+                user.role === 'instructor' ? 'grid-cols-4' : 'grid-cols-3'
+              }`}>
+                <TabsTrigger value="my-courses">
+                  {user.role === 'admin' ? 'All Courses' : 'My Courses'}
+                </TabsTrigger>
+                <TabsTrigger value="all-courses">
+                  {user.role === 'admin' ? 'Course Catalog' : 'All Courses'}
+                </TabsTrigger>
                 {user.role === 'instructor' && <TabsTrigger value="create-course">Create Course</TabsTrigger>}
+                {user.role === 'admin' && (
+                  <>
+                    <TabsTrigger value="users">Manage Users</TabsTrigger>
+                    <TabsTrigger value="analytics">Analytics</TabsTrigger>
+                    <TabsTrigger value="settings">Settings</TabsTrigger>
+                  </>
+                )}
                 <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
               </TabsList>
 
