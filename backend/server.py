@@ -485,47 +485,131 @@ async def stripe_webhook(request: Request):
         logger.error(f"Webhook error: {str(e)}")
         raise HTTPException(status_code=400, detail=f"Webhook error: {str(e)}")
 
-@app.get("/api/analytics/dashboard")
-async def get_dashboard_analytics(current_user: dict = Depends(get_current_user)):
-    if current_user["role"] == "student":
-        # Student dashboard
-        enrollments = await enrollments_collection.find({"user_id": current_user["id"]}).to_list(100)
-        total_courses = len(enrollments)
-        completed_courses = len([e for e in enrollments if e["progress"] >= 100])
-        
-        return {
-            "total_courses": total_courses,
-            "completed_courses": completed_courses,
-            "in_progress": total_courses - completed_courses,
-            "enrollments": enrollments
-        }
+# Admin endpoints
+@app.post("/api/admin/users")
+async def get_all_users(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
     
-    elif current_user["role"] == "instructor":
-        # Instructor dashboard
-        courses = await courses_collection.find({"instructor_id": current_user["id"]}).to_list(100)
-        total_students = 0
-        
-        for course in courses:
-            enrollments = await enrollments_collection.count_documents({"course_id": course["id"]})
-            course["total_students"] = enrollments
-            total_students += enrollments
-        
-        return {
-            "total_courses": len(courses),
-            "total_students": total_students,
-            "courses": courses
-        }
+    users = await users_collection.find({}, {"_id": 0, "password": 0}).to_list(1000)
+    return {"users": users}
+
+@app.put("/api/admin/users/{user_id}/role")
+async def update_user_role(user_id: str, role_data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
     
-    else:  # admin
-        total_users = await users_collection.count_documents({})
-        total_courses = await courses_collection.count_documents({})
-        total_enrollments = await enrollments_collection.count_documents({})
-        
-        return {
-            "total_users": total_users,
-            "total_courses": total_courses,
-            "total_enrollments": total_enrollments
-        }
+    new_role = role_data.get("role")
+    if new_role not in ["student", "instructor", "admin"]:
+        raise HTTPException(status_code=400, detail="Invalid role")
+    
+    result = await users_collection.update_one(
+        {"id": user_id},
+        {"$set": {"role": new_role}}
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return {"message": "User role updated successfully"}
+
+@app.delete("/api/admin/users/{user_id}")
+async def delete_user(user_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    # Don't allow admins to delete themselves
+    if user_id == current_user["id"]:
+        raise HTTPException(status_code=400, detail="Cannot delete your own account")
+    
+    # Delete user enrollments first
+    await enrollments_collection.delete_many({"user_id": user_id})
+    
+    # Delete user
+    result = await users_collection.delete_one({"id": user_id})
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return {"message": "User deleted successfully"}
+
+@app.delete("/api/admin/courses/{course_id}")
+async def delete_course(course_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    # Delete course enrollments first
+    await enrollments_collection.delete_many({"course_id": course_id})
+    
+    # Delete course quizzes and attempts
+    quizzes = await quizzes_collection.find({"course_id": course_id}).to_list(100)
+    for quiz in quizzes:
+        await quiz_attempts_collection.delete_many({"quiz_id": quiz["id"]})
+    await quizzes_collection.delete_many({"course_id": course_id})
+    
+    # Delete course
+    result = await courses_collection.delete_one({"id": course_id})
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    return {"message": "Course deleted successfully"}
+
+@app.get("/api/admin/analytics")
+async def get_admin_analytics(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    # Get analytics data
+    total_users = await users_collection.count_documents({})
+    total_courses = await courses_collection.count_documents({})
+    total_enrollments = await enrollments_collection.count_documents({})
+    
+    # Get recent transactions
+    recent_transactions = await payment_transactions_collection.find(
+        {}, {"_id": 0}
+    ).sort([("created_at", -1)]).limit(10).to_list(10)
+    
+    # Calculate total revenue
+    revenue_pipeline = [
+        {"$match": {"payment_status": "paid"}},
+        {"$group": {"_id": None, "total": {"$sum": "$amount"}}}
+    ]
+    revenue_result = await payment_transactions_collection.aggregate(revenue_pipeline).to_list(1)
+    total_revenue = revenue_result[0]["total"] if revenue_result else 0
+    
+    return {
+        "totalUsers": total_users,
+        "totalCourses": total_courses,
+        "totalEnrollments": total_enrollments,
+        "totalRevenue": total_revenue,
+        "recentTransactions": recent_transactions
+    }
+
+@app.put("/api/admin/change-password")
+async def change_admin_password(password_data: dict, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
+    current_password = password_data.get("current_password")
+    new_password = password_data.get("new_password")
+    
+    if not current_password or not new_password:
+        raise HTTPException(status_code=400, detail="Both current and new passwords are required")
+    
+    # Verify current password
+    user = await users_collection.find_one({"id": current_user["id"]})
+    if not verify_password(current_password, user["password"]):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    
+    # Update password
+    hashed_new_password = hash_password(new_password)
+    await users_collection.update_one(
+        {"id": current_user["id"]},
+        {"$set": {"password": hashed_new_password}}
+    )
+    
+    return {"message": "Password changed successfully"}
 
 if __name__ == "__main__":
     import uvicorn
