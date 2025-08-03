@@ -206,7 +206,7 @@ async def get_courses(category: Optional[str] = None, level: Optional[str] = Non
     if level:
         query["level"] = level
     
-    courses = await courses_collection.find(query).limit(limit).to_list(limit)
+    courses = await courses_collection.find(query, {"_id": 0}).limit(limit).to_list(limit)
     return {"courses": courses}
 
 @app.get("/api/courses/{course_id}")
