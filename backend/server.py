@@ -1,75 +1,532 @@
-from fastapi import FastAPI, APIRouter
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Request, Depends, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from pydantic import BaseModel, EmailStr, Field
+from typing import List, Optional, Dict, Any
+from datetime import datetime, timedelta
 import os
-import logging
-from pathlib import Path
-from pydantic import BaseModel, Field
-from typing import List
 import uuid
-from datetime import datetime
+import jwt
+from passlib.context import CryptContext
+from motor.motor_asyncio import AsyncIOMotorClient
+import logging
+from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionResponse, CheckoutStatusResponse, CheckoutSessionRequest
 
+# Setup logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
-ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+# Database setup
+MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27017")
+DB_NAME = os.getenv("DB_NAME", "eduzone_db")
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+client = AsyncIOMotorClient(MONGO_URL)
+db = client[DB_NAME]
 
-# Create the main app without a prefix
-app = FastAPI()
+# Collections
+users_collection = db.users
+courses_collection = db.courses
+enrollments_collection = db.enrollments
+quizzes_collection = db.quizzes
+quiz_attempts_collection = db.quiz_attempts
+progress_collection = db.progress
+payment_transactions_collection = db.payment_transactions
 
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+# FastAPI app
+app = FastAPI(title="EduZone Learn API", description="Educational Platform API")
 
-
-# Define Models
-class StatusCheck(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
-
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
-
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
-
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
-
-# Include the router in the main app
-app.include_router(api_router)
-
+# CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
     allow_origins=["*"],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+# Security
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+security = HTTPBearer()
+SECRET_KEY = os.getenv("JWT_SECRET", "your-secret-key-change-in-production")
 
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
+# Course packages (fixed prices for security)
+COURSE_PACKAGES = {
+    "basic": {"name": "Basic Course", "price": 29.99, "duration_days": 30},
+    "premium": {"name": "Premium Course", "price": 79.99, "duration_days": 90},
+    "pro": {"name": "Professional Course", "price": 149.99, "duration_days": 180},
+    "lifetime": {"name": "Lifetime Access", "price": 299.99, "duration_days": 3650}
+}
+
+# Pydantic Models
+class UserRegistration(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    email: EmailStr
+    password: str = Field(..., min_length=6)
+    role: str = Field(default="student", pattern="^(student|instructor|admin)$")
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+class Course(BaseModel):
+    id: Optional[str] = None
+    title: str = Field(..., min_length=3, max_length=200)
+    description: str = Field(..., min_length=10, max_length=2000)
+    instructor_id: str
+    instructor_name: str
+    category: str
+    thumbnail_url: str
+    price: float = Field(..., gt=0)
+    level: str = Field(..., pattern="^(beginner|intermediate|advanced)$")
+    duration_hours: int = Field(..., gt=0)
+    lessons: List[Dict[str, Any]] = []
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+class Lesson(BaseModel):
+    title: str
+    description: str
+    youtube_url: str
+    duration_minutes: int
+    order: int
+
+class Quiz(BaseModel):
+    id: Optional[str] = None
+    course_id: str
+    title: str
+    description: str
+    questions: List[Dict[str, Any]]
+    passing_score: int = Field(..., ge=0, le=100)
+    time_limit_minutes: int = Field(..., gt=0)
+
+class QuizAttempt(BaseModel):
+    quiz_id: str
+    answers: Dict[str, Any]
+
+class EnrollmentRequest(BaseModel):
+    course_id: str
+    package_type: str = Field(..., pattern="^(basic|premium|pro|lifetime)$")
+
+class CheckoutRequest(BaseModel):
+    course_id: str
+    package_type: str
+
+# Utility functions
+def hash_password(password: str) -> str:
+    return pwd_context.hash(password)
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+def create_access_token(data: dict):
+    to_encode = data.copy()
+    expire = datetime.utcnow() + timedelta(days=30)
+    to_encode.update({"exp": expire})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm="HS256")
+
+def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        payload = jwt.decode(credentials.credentials, SECRET_KEY, algorithms=["HS256"])
+        return payload
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
+    except jwt.JWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+async def get_current_user(payload: dict = Depends(verify_token)):
+    user = await users_collection.find_one({"id": payload["user_id"]})
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
+
+# Routes
+@app.get("/api/health")
+async def health_check():
+    return {"status": "healthy", "service": "eduzone-api"}
+
+@app.post("/api/auth/register")
+async def register_user(user_data: UserRegistration):
+    # Check if user exists
+    existing_user = await users_collection.find_one({"email": user_data.email})
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    # Create user
+    user_id = str(uuid.uuid4())
+    user = {
+        "id": user_id,
+        "name": user_data.name,
+        "email": user_data.email,
+        "password": hash_password(user_data.password),
+        "role": user_data.role,
+        "created_at": datetime.utcnow(),
+        "profile_picture": f"https://ui-avatars.com/api/?name={user_data.name}&size=200"
+    }
+    
+    await users_collection.insert_one(user)
+    
+    # Create token
+    token = create_access_token({"user_id": user_id, "email": user_data.email, "role": user_data.role})
+    
+    return {
+        "message": "User registered successfully",
+        "token": token,
+        "user": {
+            "id": user_id,
+            "name": user_data.name,
+            "email": user_data.email,
+            "role": user_data.role
+        }
+    }
+
+@app.post("/api/auth/login")
+async def login_user(login_data: UserLogin):
+    user = await users_collection.find_one({"email": login_data.email})
+    if not user or not verify_password(login_data.password, user["password"]):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    token = create_access_token({"user_id": user["id"], "email": user["email"], "role": user["role"]})
+    
+    return {
+        "message": "Login successful",
+        "token": token,
+        "user": {
+            "id": user["id"],
+            "name": user["name"],
+            "email": user["email"],
+            "role": user["role"]
+        }
+    }
+
+@app.get("/api/courses")
+async def get_courses(category: Optional[str] = None, level: Optional[str] = None, limit: int = 20):
+    query = {}
+    if category:
+        query["category"] = category
+    if level:
+        query["level"] = level
+    
+    courses = await courses_collection.find(query).limit(limit).to_list(limit)
+    return {"courses": courses}
+
+@app.get("/api/courses/{course_id}")
+async def get_course(course_id: str):
+    course = await courses_collection.find_one({"id": course_id})
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    return course
+
+@app.post("/api/courses")
+async def create_course(course_data: Course, current_user: dict = Depends(get_current_user)):
+    if current_user["role"] not in ["instructor", "admin"]:
+        raise HTTPException(status_code=403, detail="Only instructors can create courses")
+    
+    course_id = str(uuid.uuid4())
+    course = {
+        **course_data.dict(),
+        "id": course_id,
+        "instructor_id": current_user["id"],
+        "instructor_name": current_user["name"],
+        "created_at": datetime.utcnow(),
+        "updated_at": datetime.utcnow()
+    }
+    
+    await courses_collection.insert_one(course)
+    return {"message": "Course created successfully", "course_id": course_id}
+
+@app.post("/api/courses/{course_id}/enroll")
+async def enroll_course(course_id: str, enrollment_data: EnrollmentRequest, current_user: dict = Depends(get_current_user)):
+    # Check if course exists
+    course = await courses_collection.find_one({"id": course_id})
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    # Check if already enrolled
+    existing_enrollment = await enrollments_collection.find_one({
+        "user_id": current_user["id"],
+        "course_id": course_id
+    })
+    if existing_enrollment:
+        raise HTTPException(status_code=400, detail="Already enrolled in this course")
+    
+    # Check if package type is valid
+    if enrollment_data.package_type not in COURSE_PACKAGES:
+        raise HTTPException(status_code=400, detail="Invalid package type")
+    
+    # Create enrollment
+    enrollment_id = str(uuid.uuid4())
+    package_info = COURSE_PACKAGES[enrollment_data.package_type]
+    expiry_date = datetime.utcnow() + timedelta(days=package_info["duration_days"])
+    
+    enrollment = {
+        "id": enrollment_id,
+        "user_id": current_user["id"],
+        "course_id": course_id,
+        "package_type": enrollment_data.package_type,
+        "enrolled_at": datetime.utcnow(),
+        "expires_at": expiry_date,
+        "progress": 0,
+        "status": "active"
+    }
+    
+    await enrollments_collection.insert_one(enrollment)
+    return {"message": "Enrolled successfully", "enrollment_id": enrollment_id}
+
+@app.get("/api/my-courses")
+async def get_my_courses(current_user: dict = Depends(get_current_user)):
+    enrollments = await enrollments_collection.find({"user_id": current_user["id"]}).to_list(100)
+    course_ids = [enrollment["course_id"] for enrollment in enrollments]
+    
+    if not course_ids:
+        return {"courses": []}
+    
+    courses = await courses_collection.find({"id": {"$in": course_ids}}).to_list(100)
+    
+    # Merge enrollment info with course info
+    for course in courses:
+        enrollment = next(e for e in enrollments if e["course_id"] == course["id"])
+        course["enrollment"] = enrollment
+    
+    return {"courses": courses}
+
+@app.get("/api/courses/{course_id}/quizzes")
+async def get_course_quizzes(course_id: str, current_user: dict = Depends(get_current_user)):
+    # Check enrollment
+    enrollment = await enrollments_collection.find_one({
+        "user_id": current_user["id"],
+        "course_id": course_id
+    })
+    if not enrollment:
+        raise HTTPException(status_code=403, detail="Not enrolled in this course")
+    
+    quizzes = await quizzes_collection.find({"course_id": course_id}).to_list(100)
+    return {"quizzes": quizzes}
+
+@app.post("/api/quizzes/{quiz_id}/attempt")
+async def submit_quiz_attempt(quiz_id: str, attempt_data: QuizAttempt, current_user: dict = Depends(get_current_user)):
+    quiz = await quizzes_collection.find_one({"id": quiz_id})
+    if not quiz:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+    
+    # Calculate score
+    correct_answers = 0
+    total_questions = len(quiz["questions"])
+    
+    for i, question in enumerate(quiz["questions"]):
+        question_id = f"q_{i}"
+        if question_id in attempt_data.answers:
+            if attempt_data.answers[question_id] == question.get("correct_answer"):
+                correct_answers += 1
+    
+    score = int((correct_answers / total_questions) * 100)
+    passed = score >= quiz["passing_score"]
+    
+    # Save attempt
+    attempt_id = str(uuid.uuid4())
+    attempt = {
+        "id": attempt_id,
+        "quiz_id": quiz_id,
+        "user_id": current_user["id"],
+        "answers": attempt_data.answers,
+        "score": score,
+        "passed": passed,
+        "attempted_at": datetime.utcnow()
+    }
+    
+    await quiz_attempts_collection.insert_one(attempt)
+    
+    return {
+        "attempt_id": attempt_id,
+        "score": score,
+        "passed": passed,
+        "total_questions": total_questions,
+        "correct_answers": correct_answers
+    }
+
+# Stripe Payment Integration
+@app.post("/api/payments/checkout")
+async def create_checkout_session(request: Request, checkout_data: CheckoutRequest, current_user: dict = Depends(get_current_user)):
+    try:
+        # Validate course
+        course = await courses_collection.find_one({"id": checkout_data.course_id})
+        if not course:
+            raise HTTPException(status_code=404, detail="Course not found")
+        
+        # Validate package
+        if checkout_data.package_type not in COURSE_PACKAGES:
+            raise HTTPException(status_code=400, detail="Invalid package type")
+        
+        package = COURSE_PACKAGES[checkout_data.package_type]
+        
+        # Setup Stripe
+        api_key = os.getenv('STRIPE_API_KEY')
+        if not api_key:
+            raise HTTPException(status_code=500, detail="Payment system not configured")
+        
+        host_url = str(request.base_url)
+        webhook_url = f"{host_url}api/webhook/stripe"
+        stripe_checkout = StripeCheckout(api_key=api_key, webhook_url=webhook_url)
+        
+        # Create success and cancel URLs
+        success_url = f"{host_url}success?session_id={{CHECKOUT_SESSION_ID}}"
+        cancel_url = f"{host_url}cancel"
+        
+        # Create checkout session
+        checkout_request = CheckoutSessionRequest(
+            amount=package["price"],
+            currency="usd",
+            success_url=success_url,
+            cancel_url=cancel_url,
+            metadata={
+                "user_id": current_user["id"],
+                "course_id": checkout_data.course_id,
+                "package_type": checkout_data.package_type,
+                "source": "eduzone_course_purchase"
+            }
+        )
+        
+        session = await stripe_checkout.create_checkout_session(checkout_request)
+        
+        # Save transaction record
+        transaction_id = str(uuid.uuid4())
+        transaction = {
+            "id": transaction_id,
+            "session_id": session.session_id,
+            "user_id": current_user["id"],
+            "course_id": checkout_data.course_id,
+            "package_type": checkout_data.package_type,
+            "amount": package["price"],
+            "currency": "usd",
+            "payment_status": "pending",
+            "created_at": datetime.utcnow()
+        }
+        
+        await payment_transactions_collection.insert_one(transaction)
+        
+        return {"checkout_url": session.url, "session_id": session.session_id}
+        
+    except Exception as e:
+        logger.error(f"Checkout error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to create checkout session: {str(e)}")
+
+@app.get("/api/payments/status/{session_id}")
+async def check_payment_status(session_id: str, current_user: dict = Depends(get_current_user)):
+    try:
+        # Get transaction
+        transaction = await payment_transactions_collection.find_one({"session_id": session_id})
+        if not transaction:
+            raise HTTPException(status_code=404, detail="Transaction not found")
+        
+        # Setup Stripe
+        api_key = os.getenv('STRIPE_API_KEY')
+        stripe_checkout = StripeCheckout(api_key=api_key, webhook_url="")
+        
+        # Check status with Stripe
+        checkout_status = await stripe_checkout.get_checkout_status(session_id)
+        
+        # Update transaction
+        await payment_transactions_collection.update_one(
+            {"session_id": session_id},
+            {"$set": {"payment_status": checkout_status.payment_status, "updated_at": datetime.utcnow()}}
+        )
+        
+        # If payment successful and not already enrolled
+        if checkout_status.payment_status == "paid":
+            existing_enrollment = await enrollments_collection.find_one({
+                "user_id": transaction["user_id"],
+                "course_id": transaction["course_id"]
+            })
+            
+            if not existing_enrollment:
+                # Create enrollment
+                enrollment_id = str(uuid.uuid4())
+                package_info = COURSE_PACKAGES[transaction["package_type"]]
+                expiry_date = datetime.utcnow() + timedelta(days=package_info["duration_days"])
+                
+                enrollment = {
+                    "id": enrollment_id,
+                    "user_id": transaction["user_id"],
+                    "course_id": transaction["course_id"],
+                    "package_type": transaction["package_type"],
+                    "enrolled_at": datetime.utcnow(),
+                    "expires_at": expiry_date,
+                    "progress": 0,
+                    "status": "active"
+                }
+                
+                await enrollments_collection.insert_one(enrollment)
+        
+        return {
+            "payment_status": checkout_status.payment_status,
+            "status": checkout_status.status,
+            "amount_total": checkout_status.amount_total
+        }
+        
+    except Exception as e:
+        logger.error(f"Payment status error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to check payment status: {str(e)}")
+
+@app.post("/api/webhook/stripe")
+async def stripe_webhook(request: Request):
+    try:
+        body = await request.body()
+        signature = request.headers.get("Stripe-Signature")
+        
+        api_key = os.getenv('STRIPE_API_KEY')
+        stripe_checkout = StripeCheckout(api_key=api_key, webhook_url="")
+        
+        webhook_response = await stripe_checkout.handle_webhook(body, signature)
+        
+        logger.info(f"Webhook received: {webhook_response.event_type}")
+        
+        return {"status": "success"}
+        
+    except Exception as e:
+        logger.error(f"Webhook error: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Webhook error: {str(e)}")
+
+@app.get("/api/analytics/dashboard")
+async def get_dashboard_analytics(current_user: dict = Depends(get_current_user)):
+    if current_user["role"] == "student":
+        # Student dashboard
+        enrollments = await enrollments_collection.find({"user_id": current_user["id"]}).to_list(100)
+        total_courses = len(enrollments)
+        completed_courses = len([e for e in enrollments if e["progress"] >= 100])
+        
+        return {
+            "total_courses": total_courses,
+            "completed_courses": completed_courses,
+            "in_progress": total_courses - completed_courses,
+            "enrollments": enrollments
+        }
+    
+    elif current_user["role"] == "instructor":
+        # Instructor dashboard
+        courses = await courses_collection.find({"instructor_id": current_user["id"]}).to_list(100)
+        total_students = 0
+        
+        for course in courses:
+            enrollments = await enrollments_collection.count_documents({"course_id": course["id"]})
+            course["total_students"] = enrollments
+            total_students += enrollments
+        
+        return {
+            "total_courses": len(courses),
+            "total_students": total_students,
+            "courses": courses
+        }
+    
+    else:  # admin
+        total_users = await users_collection.count_documents({})
+        total_courses = await courses_collection.count_documents({})
+        total_enrollments = await enrollments_collection.count_documents({})
+        
+        return {
+            "total_users": total_users,
+            "total_courses": total_courses,
+            "total_enrollments": total_enrollments
+        }
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8001)
