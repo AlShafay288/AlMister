@@ -1189,15 +1189,22 @@ function AppContent() {
               </TabsList>
 
               <TabsContent value="my-courses" className="space-y-6">
-                <h2 className="text-2xl font-bold">My Learning</h2>
+                <h2 className="text-2xl font-bold">{user.role === 'instructor' ? 'My Courses' : 'My Learning'}</h2>
                 {myCourses.length === 0 ? (
                   <Card className="text-center py-12">
                     <CardContent>
                       <Book className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-                      <h3 className="text-lg font-semibold text-gray-600 mb-2">No courses enrolled yet</h3>
-                      <p className="text-gray-500 mb-6">Start your learning journey by enrolling in a course.</p>
-                      <Button onClick={() => setActiveTab('all-courses')}>
-                        Browse Courses
+                      <h3 className="text-lg font-semibold text-gray-600 mb-2">
+                        {user.role === 'instructor' ? 'No courses created yet' : 'No courses enrolled yet'}
+                      </h3>
+                      <p className="text-gray-500 mb-6">
+                        {user.role === 'instructor' 
+                          ? 'Create your first course to start teaching and earning.'
+                          : 'Start your learning journey by enrolling in a course.'
+                        }
+                      </p>
+                      <Button onClick={() => setActiveTab(user.role === 'instructor' ? 'create-course' : 'all-courses')}>
+                        {user.role === 'instructor' ? 'Create Course' : 'Browse Courses'}
                       </Button>
                     </CardContent>
                   </Card>
