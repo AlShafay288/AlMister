@@ -1681,6 +1681,22 @@ function AppContent() {
                 </TabsContent>
               )}
 
+              {user.role === 'admin' && (
+                <>
+                  <TabsContent value="users" className="space-y-6">
+                    <AdminUserManagement />
+                  </TabsContent>
+
+                  <TabsContent value="analytics" className="space-y-6">
+                    <AdminAnalytics />
+                  </TabsContent>
+
+                  <TabsContent value="settings" className="space-y-6">
+                    <AdminSettings />
+                  </TabsContent>
+                </>
+              )}
+
               <TabsContent value="dashboard">
                 <div className="space-y-6">
                   <h2 className="text-2xl font-bold">Learning Dashboard</h2>
