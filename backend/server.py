@@ -587,6 +587,261 @@ async def stripe_webhook(request: Request):
         logger.error(f"Webhook error: {str(e)}")
         raise HTTPException(status_code=400, detail=f"Webhook error: {str(e)}")
 
+# Meeting Management Endpoints
+
+@app.post("/api/meetings")
+async def create_meeting(meeting_data: MeetingCreate, current_user: dict = Depends(get_current_user)):
+    """Create a new meeting for a course"""
+    if current_user["role"] not in ["instructor", "admin"]:
+        raise HTTPException(status_code=403, detail="Only instructors and admins can create meetings")
+    
+    # Verify course exists and user has access
+    course = await courses_collection.find_one({"id": meeting_data.course_id})
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    # Check if instructor owns the course or is admin
+    if current_user["role"] == "instructor" and course["instructor_id"] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="You can only create meetings for your own courses")
+    
+    try:
+        # Create meeting on external platform (placeholder)
+        platform_result = await create_platform_meeting(meeting_data.dict(), meeting_data.platform)
+        
+        # Create meeting record in database
+        meeting_id = str(uuid.uuid4())
+        meeting = {
+            **meeting_data.dict(),
+            "id": meeting_id,
+            "instructor_id": current_user["id"],
+            "meeting_url": platform_result["meeting_url"],
+            "meeting_id": platform_result["meeting_id"],
+            "created_at": datetime.utcnow(),
+            "updated_at": datetime.utcnow(),
+            "status": "scheduled"
+        }
+        
+        await meetings_collection.insert_one(meeting)
+        
+        # Add enrolled students as participants
+        enrollments = await enrollments_collection.find({
+            "course_id": meeting_data.course_id,
+            "status": "active"
+        }).to_list(1000)
+        
+        participants = []
+        for enrollment in enrollments:
+            participant = {
+                "id": str(uuid.uuid4()),
+                "meeting_id": meeting_id,
+                "user_id": enrollment["user_id"],
+                "role": "participant",
+                "created_at": datetime.utcnow()
+            }
+            participants.append(participant)
+        
+        if participants:
+            await meeting_participants_collection.insert_many(participants)
+        
+        # Add instructor as host
+        host_participant = {
+            "id": str(uuid.uuid4()),
+            "meeting_id": meeting_id,
+            "user_id": current_user["id"],
+            "role": "host",
+            "created_at": datetime.utcnow()
+        }
+        await meeting_participants_collection.insert_one(host_participant)
+        
+        return {"message": "Meeting created successfully", "meeting_id": meeting_id, "meeting_url": platform_result["meeting_url"]}
+        
+    except Exception as e:
+        logger.error(f"Failed to create meeting: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to create meeting")
+
+@app.get("/api/meetings")
+async def get_meetings(course_id: Optional[str] = None, current_user: dict = Depends(get_current_user)):
+    """Get meetings for user"""
+    query = {}
+    
+    if course_id:
+        # Check access to specific course
+        if current_user["role"] == "student":
+            enrollment = await enrollments_collection.find_one({
+                "user_id": current_user["id"],
+                "course_id": course_id,
+                "status": "active"
+            })
+            if not enrollment:
+                raise HTTPException(status_code=403, detail="Not enrolled in this course")
+        
+        query["course_id"] = course_id
+    else:
+        # Get meetings based on user role
+        if current_user["role"] == "instructor":
+            query["instructor_id"] = current_user["id"]
+        elif current_user["role"] == "student":
+            # Get courses user is enrolled in
+            enrollments = await enrollments_collection.find({
+                "user_id": current_user["id"],
+                "status": "active"
+            }).to_list(1000)
+            course_ids = [e["course_id"] for e in enrollments]
+            if course_ids:
+                query["course_id"] = {"$in": course_ids}
+            else:
+                return {"meetings": []}
+    
+    meetings = await meetings_collection.find(query, {"_id": 0}).sort([("start_time", 1)]).to_list(100)
+    
+    # Populate course information
+    for meeting in meetings:
+        course = await courses_collection.find_one({"id": meeting["course_id"]})
+        if course:
+            meeting["course_title"] = course["title"]
+            meeting["instructor_name"] = course["instructor_name"]
+    
+    return {"meetings": meetings}
+
+@app.get("/api/meetings/{meeting_id}")
+async def get_meeting(meeting_id: str, current_user: dict = Depends(get_current_user)):
+    """Get specific meeting details"""
+    meeting = await meetings_collection.find_one({"id": meeting_id}, {"_id": 0})
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    
+    # Check access
+    if not await check_meeting_access(current_user, meeting_id):
+        raise HTTPException(status_code=403, detail="Access denied to this meeting")
+    
+    # Get course information
+    course = await courses_collection.find_one({"id": meeting["course_id"]})
+    if course:
+        meeting["course_title"] = course["title"]
+        meeting["instructor_name"] = course["instructor_name"]
+    
+    # Get participants
+    meeting["participants"] = await get_meeting_participants(meeting_id)
+    
+    return meeting
+
+@app.put("/api/meetings/{meeting_id}")
+async def update_meeting(meeting_id: str, meeting_data: MeetingCreate, current_user: dict = Depends(get_current_user)):
+    """Update meeting details"""
+    meeting = await meetings_collection.find_one({"id": meeting_id})
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    
+    # Check permissions
+    if current_user["role"] == "instructor" and meeting["instructor_id"] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="You can only update your own meetings")
+    elif current_user["role"] not in ["instructor", "admin"]:
+        raise HTTPException(status_code=403, detail="Only instructors and admins can update meetings")
+    
+    try:
+        # Update meeting record
+        update_data = {
+            **meeting_data.dict(),
+            "updated_at": datetime.utcnow()
+        }
+        
+        await meetings_collection.update_one(
+            {"id": meeting_id},
+            {"$set": update_data}
+        )
+        
+        return {"message": "Meeting updated successfully"}
+        
+    except Exception as e:
+        logger.error(f"Failed to update meeting: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to update meeting")
+
+@app.delete("/api/meetings/{meeting_id}")
+async def delete_meeting(meeting_id: str, current_user: dict = Depends(get_current_user)):
+    """Delete a meeting"""
+    meeting = await meetings_collection.find_one({"id": meeting_id})
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    
+    # Check permissions
+    if current_user["role"] == "instructor" and meeting["instructor_id"] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="You can only delete your own meetings")
+    elif current_user["role"] not in ["instructor", "admin"]:
+        raise HTTPException(status_code=403, detail="Only instructors and admins can delete meetings")
+    
+    try:
+        # Delete meeting and participants
+        await meetings_collection.delete_one({"id": meeting_id})
+        await meeting_participants_collection.delete_many({"meeting_id": meeting_id})
+        
+        return {"message": "Meeting deleted successfully"}
+        
+    except Exception as e:
+        logger.error(f"Failed to delete meeting: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to delete meeting")
+
+@app.post("/api/meetings/{meeting_id}/join")
+async def join_meeting(meeting_id: str, current_user: dict = Depends(get_current_user)):
+    """Join a meeting (record participation)"""
+    meeting = await meetings_collection.find_one({"id": meeting_id})
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    
+    # Check access
+    if not await check_meeting_access(current_user, meeting_id):
+        raise HTTPException(status_code=403, detail="Access denied to this meeting")
+    
+    try:
+        # Update participant record
+        await meeting_participants_collection.update_one(
+            {"meeting_id": meeting_id, "user_id": current_user["id"]},
+            {"$set": {"joined_at": datetime.utcnow()}},
+            upsert=True
+        )
+        
+        return {
+            "message": "Joined meeting successfully", 
+            "meeting_url": meeting["meeting_url"],
+            "meeting_id": meeting["meeting_id"],
+            "platform": meeting["platform"]
+        }
+        
+    except Exception as e:
+        logger.error(f"Failed to join meeting: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to join meeting")
+
+@app.get("/api/courses/{course_id}/meetings")
+async def get_course_meetings(course_id: str, current_user: dict = Depends(get_current_user)):
+    """Get meetings for a specific course"""
+    # Check course access
+    course = await courses_collection.find_one({"id": course_id})
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+    
+    # Check enrollment or ownership
+    if current_user["role"] == "student":
+        enrollment = await enrollments_collection.find_one({
+            "user_id": current_user["id"],
+            "course_id": course_id,
+            "status": "active"
+        })
+        if not enrollment:
+            raise HTTPException(status_code=403, detail="Not enrolled in this course")
+    elif current_user["role"] == "instructor" and course["instructor_id"] != current_user["id"]:
+        if current_user["role"] != "admin":
+            raise HTTPException(status_code=403, detail="Access denied to this course")
+    
+    meetings = await meetings_collection.find(
+        {"course_id": course_id}, {"_id": 0}
+    ).sort([("start_time", 1)]).to_list(100)
+    
+    # Add course info to each meeting
+    for meeting in meetings:
+        meeting["course_title"] = course["title"]
+        meeting["instructor_name"] = course["instructor_name"]
+    
+    return {"meetings": meetings}
+
 # Admin endpoints
 @app.post("/api/admin/users")
 async def get_all_users(current_user: dict = Depends(get_current_user)):
