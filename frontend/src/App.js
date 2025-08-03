@@ -1822,6 +1822,454 @@ function AppContent() {
       />
     </div>
   );
-}
+};
+
+// Meeting Management Components
+
+// Meeting Creation Form
+const MeetingCreationForm = ({ courseId, onMeetingCreated }) => {
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    platform: 'zoom',
+    meeting_type: 'scheduled',
+    start_time: '',
+    duration_minutes: 60,
+    timezone: 'UTC',
+    meeting_password: '',
+    waiting_room: true,
+    auto_record: false,
+    allow_join_before_host: false
+  });
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+
+  const handleInputChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : value
+    }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const meetingData = {
+        ...formData,
+        course_id: courseId,
+        start_time: new Date(formData.start_time).toISOString(),
+        duration_minutes: parseInt(formData.duration_minutes)
+      };
+
+      await api.createMeeting(meetingData);
+      setSuccess(true);
+      onMeetingCreated?.();
+      
+      // Reset form
+      setFormData({
+        title: '',
+        description: '',
+        platform: 'zoom',
+        meeting_type: 'scheduled',
+        start_time: '',
+        duration_minutes: 60,
+        timezone: 'UTC',
+        meeting_password: '',
+        waiting_room: true,
+        auto_record: false,
+        allow_join_before_host: false
+      });
+      
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (error) {
+      alert('Failed to create meeting: ' + error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (success) {
+    return (
+      <Card className="text-center py-12">
+        <CardContent>
+          <CheckCircle className="h-16 w-16 text-green-600 mx-auto mb-4" />
+          <h3 className="text-2xl font-bold text-gray-900 mb-2">Meeting Created Successfully!</h3>
+          <p className="text-gray-600 mb-6">Your live class has been scheduled and students will be notified.</p>
+          <Button onClick={() => setSuccess(false)} className="bg-indigo-600 hover:bg-indigo-700">
+            Create Another Meeting
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <Video className="h-6 w-6 text-indigo-600" />
+            <span>Schedule Live Class</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="space-y-2">
+              <Label htmlFor="title">Meeting Title *</Label>
+              <Input
+                id="title"
+                name="title"
+                value={formData.title}
+                onChange={handleInputChange}
+                placeholder="e.g. React Fundamentals - Live Session"
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="platform">Platform *</Label>
+              <Select value={formData.platform} onValueChange={(value) => setFormData({...formData, platform: value})}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select platform" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="zoom">Zoom</SelectItem>
+                  <SelectItem value="teams">Microsoft Teams</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="description">Description</Label>
+            <textarea
+              id="description"
+              name="description"
+              value={formData.description}
+              onChange={handleInputChange}
+              placeholder="What will be covered in this live session?"
+              className="w-full min-h-24 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+            />
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className="space-y-2">
+              <Label htmlFor="start_time">Start Time *</Label>
+              <Input
+                id="start_time"
+                name="start_time"
+                type="datetime-local"
+                value={formData.start_time}
+                onChange={handleInputChange}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="duration_minutes">Duration (Minutes) *</Label>
+              <Input
+                id="duration_minutes"
+                name="duration_minutes"
+                type="number"
+                min="15"
+                max="480"
+                value={formData.duration_minutes}
+                onChange={handleInputChange}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="timezone">Timezone</Label>
+              <Select value={formData.timezone} onValueChange={(value) => setFormData({...formData, timezone: value})}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select timezone" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="UTC">UTC</SelectItem>
+                  <SelectItem value="America/New_York">Eastern Time</SelectItem>
+                  <SelectItem value="America/Chicago">Central Time</SelectItem>
+                  <SelectItem value="America/Denver">Mountain Time</SelectItem>
+                  <SelectItem value="America/Los_Angeles">Pacific Time</SelectItem>
+                  <SelectItem value="Europe/London">London</SelectItem>
+                  <SelectItem value="Europe/Paris">Paris</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="meeting_password">Meeting Password (Optional)</Label>
+            <Input
+              id="meeting_password"
+              name="meeting_password"
+              type="password"
+              value={formData.meeting_password}
+              onChange={handleInputChange}
+              placeholder="Leave empty for no password"
+            />
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-base">Enable Waiting Room</Label>
+                <p className="text-sm text-gray-600">Students wait for host approval before joining</p>
+              </div>
+              <input
+                type="checkbox"
+                name="waiting_room"
+                checked={formData.waiting_room}
+                onChange={handleInputChange}
+                className="h-4 w-4"
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-base">Auto Record Session</Label>
+                <p className="text-sm text-gray-600">Automatically record the meeting for later viewing</p>
+              </div>
+              <input
+                type="checkbox"
+                name="auto_record"
+                checked={formData.auto_record}
+                onChange={handleInputChange}
+                className="h-4 w-4"
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-base">Allow Join Before Host</Label>
+                <p className="text-sm text-gray-600">Students can join before the instructor arrives</p>
+              </div>
+              <input
+                type="checkbox"
+                name="allow_join_before_host"
+                checked={formData.allow_join_before_host}
+                onChange={handleInputChange}
+                className="h-4 w-4"
+              />
+            </div>
+          </div>
+        </CardContent>
+        <CardFooter>
+          <Button type="submit" disabled={loading} className="w-full bg-indigo-600 hover:bg-indigo-700">
+            {loading ? 'Creating Meeting...' : 'Schedule Live Class'}
+          </Button>
+        </CardFooter>
+      </Card>
+    </form>
+  );
+};
+
+// Meeting List Component
+const MeetingsList = ({ courseId, userRole }) => {
+  const [meetings, setMeetings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+
+  useEffect(() => {
+    fetchMeetings();
+  }, [courseId]);
+
+  const fetchMeetings = async () => {
+    setLoading(true);
+    try {
+      const response = courseId ? await api.getCourseMeetings(courseId) : await api.getMeetings();
+      setMeetings(response.meetings || []);
+    } catch (error) {
+      console.error('Failed to fetch meetings:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleJoinMeeting = async (meetingId) => {
+    try {
+      const result = await api.joinMeeting(meetingId);
+      // Open meeting URL in new tab
+      window.open(result.meeting_url, '_blank');
+    } catch (error) {
+      alert('Failed to join meeting: ' + error.message);
+    }
+  };
+
+  const handleDeleteMeeting = async (meetingId) => {
+    if (!confirm('Are you sure you want to delete this meeting?')) return;
+    
+    try {
+      await api.deleteMeeting(meetingId);
+      fetchMeetings();
+    } catch (error) {
+      alert('Failed to delete meeting: ' + error.message);
+    }
+  };
+
+  const formatDateTime = (dateString) => {
+    return new Date(dateString).toLocaleString();
+  };
+
+  const getMeetingStatus = (meeting) => {
+    const now = new Date();
+    const startTime = new Date(meeting.start_time);
+    const endTime = new Date(startTime.getTime() + meeting.duration_minutes * 60000);
+
+    if (now < startTime) return { status: 'upcoming', color: 'bg-blue-100 text-blue-800' };
+    if (now > endTime) return { status: 'completed', color: 'bg-gray-100 text-gray-800' };
+    return { status: 'live', color: 'bg-green-100 text-green-800' };
+  };
+
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+        <p className="mt-4 text-gray-600">Loading meetings...</p>
+      </div>
+    );
+  }
+
+  if (meetings.length === 0) {
+    return (
+      <div className="text-center py-12">
+        <Calendar className="h-16 w-16 text-gray-400 mx-auto mb-4" />
+        <h3 className="text-lg font-semibold text-gray-600">No meetings scheduled</h3>
+        <p className="text-gray-500">
+          {userRole === 'instructor' ? 'Create your first live class to engage with students.' : 'Check back later for upcoming live sessions.'}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {meetings.map((meeting) => {
+        const statusInfo = getMeetingStatus(meeting);
+        return (
+          <Card key={meeting.id} className="hover:shadow-md transition-shadow">
+            <CardContent className="p-6">
+              <div className="flex items-start justify-between">
+                <div className="flex-1">
+                  <div className="flex items-center space-x-3 mb-2">
+                    <h3 className="text-lg font-semibold text-gray-900">{meeting.title}</h3>
+                    <Badge className={statusInfo.color}>
+                      {statusInfo.status}
+                    </Badge>
+                    <Badge variant="outline">
+                      {meeting.platform}
+                    </Badge>
+                  </div>
+                  
+                  {meeting.description && (
+                    <p className="text-gray-600 mb-3">{meeting.description}</p>
+                  )}
+                  
+                  <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600">
+                    <div className="flex items-center space-x-1">
+                      <Calendar className="h-4 w-4" />
+                      <span>{formatDateTime(meeting.start_time)}</span>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                      <Clock className="h-4 w-4" />
+                      <span>{meeting.duration_minutes} minutes</span>
+                    </div>
+                    {meeting.course_title && (
+                      <div className="flex items-center space-x-1">
+                        <BookOpen className="h-4 w-4" />
+                        <span>{meeting.course_title}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                
+                <div className="flex items-center space-x-2 ml-4">
+                  {statusInfo.status !== 'completed' && (
+                    <Button
+                      onClick={() => handleJoinMeeting(meeting.id)}
+                      className="bg-green-600 hover:bg-green-700"
+                      size="sm"
+                    >
+                      <ExternalLink className="h-4 w-4 mr-1" />
+                      Join
+                    </Button>
+                  )}
+                  
+                  {(userRole === 'instructor' || userRole === 'admin') && (
+                    <Button
+                      onClick={() => handleDeleteMeeting(meeting.id)}
+                      variant="outline"
+                      size="sm"
+                      className="text-red-600 hover:text-red-800"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
+    </div>
+  );
+};
+
+// Live Classes Component for Course Integration
+const LiveClassesTab = ({ courseId }) => {
+  const [activeSubTab, setActiveSubTab] = useState('upcoming');
+  const { user } = useAuth();
+
+  const handleMeetingCreated = () => {
+    // Refresh the meetings list
+    setActiveSubTab('upcoming');
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900">Live Classes</h2>
+          <p className="text-gray-600">Interactive sessions with your instructor</p>
+        </div>
+        
+        {user?.role === 'instructor' && (
+          <Button
+            onClick={() => setActiveSubTab('create')}
+            className="bg-indigo-600 hover:bg-indigo-700"
+          >
+            <CalendarPlus className="h-4 w-4 mr-2" />
+            Schedule Class
+          </Button>
+        )}
+      </div>
+
+      <Tabs value={activeSubTab} onValueChange={setActiveSubTab}>
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
+          <TabsTrigger value="past">Past Sessions</TabsTrigger>
+          {user?.role === 'instructor' && <TabsTrigger value="create">Schedule Class</TabsTrigger>}
+        </TabsList>
+
+        <TabsContent value="upcoming" className="space-y-4">
+          <MeetingsList courseId={courseId} userRole={user?.role} />
+        </TabsContent>
+
+        <TabsContent value="past" className="space-y-4">
+          <MeetingsList courseId={courseId} userRole={user?.role} />
+        </TabsContent>
+
+        {user?.role === 'instructor' && (
+          <TabsContent value="create" className="space-y-4">
+            <MeetingCreationForm courseId={courseId} onMeetingCreated={handleMeetingCreated} />
+          </TabsContent>
+        )}
+      </Tabs>
+    </div>
+  );
+};
 
 export default App;
