@@ -195,9 +195,9 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Meeting database models and collections"
-    - "Meeting management API endpoints"
     - "Meeting management components for instructors"
+    - "Student meeting access interface"
+    - "Live Classes tab integration with courses"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
