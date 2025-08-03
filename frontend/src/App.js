@@ -948,6 +948,9 @@ const CourseCreationForm = () => {
     </form>
   );
 };
+
+// Enrollment Modal
+const EnrollmentModal = ({ course, isOpen, onClose }) => {
   const [selectedPackage, setSelectedPackage] = useState('basic');
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
