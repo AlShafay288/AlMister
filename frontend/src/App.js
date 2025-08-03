@@ -1699,6 +1699,10 @@ function AppContent() {
                 )}
               </TabsContent>
 
+              <TabsContent value="live-classes" className="space-y-6">
+                <MeetingsList userRole={user?.role} />
+              </TabsContent>
+
               {user.role === 'instructor' && (
                 <TabsContent value="create-course" className="space-y-6">
                   <div className="flex items-center space-x-4">
