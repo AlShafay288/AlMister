@@ -33,7 +33,7 @@ progress_collection = db.progress
 payment_transactions_collection = db.payment_transactions
 
 # FastAPI app
-app = FastAPI(title="EduZone Learn API", description="Educational Platform API")
+app = FastAPI(title="EDUZONE API", description="Educational Platform API")
 
 # CORS
 app.add_middleware(
