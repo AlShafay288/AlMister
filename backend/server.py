@@ -187,6 +187,60 @@ async def get_current_user(payload: dict = Depends(verify_token)):
         raise HTTPException(status_code=404, detail="User not found")
     return user
 
+# Meeting utility functions
+async def create_platform_meeting(meeting_data: dict, platform: str) -> dict:
+    """
+    Placeholder function for creating meetings on external platforms.
+    This will be replaced with actual API calls when credentials are available.
+    """
+    # Generate mock meeting URL and ID for testing
+    meeting_id = f"{platform}_{str(uuid.uuid4())[:8]}"
+    meeting_url = f"https://{platform}.com/j/{meeting_id}"
+    
+    return {
+        "meeting_id": meeting_id,
+        "meeting_url": meeting_url,
+        "password": meeting_data.get("meeting_password", ""),
+        "status": "created"
+    }
+
+async def get_meeting_participants(meeting_id: str) -> List[dict]:
+    """Get participants for a meeting"""
+    participants = await meeting_participants_collection.find(
+        {"meeting_id": meeting_id}, {"_id": 0}
+    ).to_list(1000)
+    
+    # Populate user information
+    for participant in participants:
+        user = await users_collection.find_one({"id": participant["user_id"]})
+        if user:
+            participant["user_name"] = user["name"]
+            participant["user_email"] = user["email"]
+    
+    return participants
+
+async def check_meeting_access(user: dict, meeting_id: str) -> bool:
+    """Check if user has access to a meeting"""
+    meeting = await meetings_collection.find_one({"id": meeting_id})
+    if not meeting:
+        return False
+    
+    # Instructor/admin can access their meetings
+    if user["role"] in ["instructor", "admin"] and meeting["instructor_id"] == user["id"]:
+        return True
+    
+    # Students can access meetings for courses they're enrolled in
+    if user["role"] == "student":
+        enrollment = await enrollments_collection.find_one({
+            "user_id": user["id"],
+            "course_id": meeting["course_id"],
+            "status": "active"
+        })
+        return enrollment is not None
+    
+    # Admins can access all meetings
+    return user["role"] == "admin"
+
 # Routes
 @app.get("/api/health")
 async def health_check():
