@@ -613,8 +613,341 @@ const CourseDetailModal = ({ course, isOpen, onClose, onEnroll }) => {
   );
 };
 
-// Enrollment Modal
-const EnrollmentModal = ({ course, isOpen, onClose }) => {
+// Course Creation Form Component
+const CourseCreationForm = () => {
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    category: '',
+    price: '',
+    level: 'beginner',
+    duration_hours: '',
+    thumbnail_url: '',
+    lessons: []
+  });
+  const [lessons, setLessons] = useState([
+    { title: '', description: '', youtube_url: '', duration_minutes: '', order: 1 }
+  ]);
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const { user } = useAuth();
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleLessonChange = (index, field, value) => {
+    const newLessons = [...lessons];
+    newLessons[index][field] = value;
+    setLessons(newLessons);
+  };
+
+  const addLesson = () => {
+    setLessons([...lessons, { 
+      title: '', 
+      description: '', 
+      youtube_url: '', 
+      duration_minutes: '', 
+      order: lessons.length + 1 
+    }]);
+  };
+
+  const removeLesson = (index) => {
+    const newLessons = lessons.filter((_, i) => i !== index);
+    // Reorder lessons
+    newLessons.forEach((lesson, i) => {
+      lesson.order = i + 1;
+    });
+    setLessons(newLessons);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const courseData = {
+        ...formData,
+        price: parseFloat(formData.price),
+        duration_hours: parseInt(formData.duration_hours),
+        lessons: lessons.filter(lesson => lesson.title.trim() !== '').map(lesson => ({
+          ...lesson,
+          duration_minutes: parseInt(lesson.duration_minutes) || 0
+        }))
+      };
+
+      await api.createCourse(courseData);
+      setSuccess(true);
+      
+      // Reset form
+      setFormData({
+        title: '',
+        description: '',
+        category: '',
+        price: '',
+        level: 'beginner',
+        duration_hours: '',
+        thumbnail_url: '',
+        lessons: []
+      });
+      setLessons([{ title: '', description: '', youtube_url: '', duration_minutes: '', order: 1 }]);
+      
+      setTimeout(() => setSuccess(false), 5000);
+    } catch (error) {
+      alert('Failed to create course: ' + error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const categories = [
+    'Web Development',
+    'Mobile Development',
+    'Data Science',
+    'Artificial Intelligence',
+    'Machine Learning',
+    'Digital Marketing',
+    'Graphic Design',
+    'Business',
+    'Photography',
+    'Music',
+    'Language Learning',
+    'Health & Fitness',
+    'Cooking',
+    'Personal Development'
+  ];
+
+  if (success) {
+    return (
+      <Card className="text-center py-12">
+        <CardContent>
+          <CheckCircle className="h-16 w-16 text-green-600 mx-auto mb-4" />
+          <h3 className="text-2xl font-bold text-gray-900 mb-2">Course Created Successfully!</h3>
+          <p className="text-gray-600 mb-6">Your course has been published and is now available for students to enroll.</p>
+          <Button onClick={() => setSuccess(false)} className="bg-indigo-600 hover:bg-indigo-700">
+            Create Another Course
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-8">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <BookOpen className="h-6 w-6 text-indigo-600" />
+            <span>Course Information</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="space-y-2">
+              <Label htmlFor="title">Course Title *</Label>
+              <Input
+                id="title"
+                name="title"
+                value={formData.title}
+                onChange={handleInputChange}
+                placeholder="e.g. Complete React Development Course"
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="category">Category *</Label>
+              <Select name="category" value={formData.category} onValueChange={(value) => setFormData({...formData, category: value})}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map(category => (
+                    <SelectItem key={category} value={category}>{category}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="description">Course Description *</Label>
+            <textarea
+              id="description"
+              name="description"
+              value={formData.description}
+              onChange={handleInputChange}
+              placeholder="Describe what students will learn in this course..."
+              className="w-full min-h-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+              required
+            />
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className="space-y-2">
+              <Label htmlFor="price">Price (USD) *</Label>
+              <Input
+                id="price"
+                name="price"
+                type="number"
+                step="0.01"
+                min="0"
+                value={formData.price}
+                onChange={handleInputChange}
+                placeholder="99.99"
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="level">Difficulty Level</Label>
+              <Select name="level" value={formData.level} onValueChange={(value) => setFormData({...formData, level: value})}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="beginner">Beginner</SelectItem>
+                  <SelectItem value="intermediate">Intermediate</SelectItem>
+                  <SelectItem value="advanced">Advanced</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="duration_hours">Duration (Hours) *</Label>
+              <Input
+                id="duration_hours"
+                name="duration_hours"
+                type="number"
+                min="1"
+                value={formData.duration_hours}
+                onChange={handleInputChange}
+                placeholder="20"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="thumbnail_url">Course Thumbnail URL</Label>
+            <Input
+              id="thumbnail_url"
+              name="thumbnail_url"
+              type="url"
+              value={formData.thumbnail_url}
+              onChange={handleInputChange}
+              placeholder="https://example.com/thumbnail.jpg"
+            />
+            <p className="text-sm text-gray-600">
+              Recommended: 1280x720px image. Leave empty to use a default thumbnail.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <PlayCircle className="h-6 w-6 text-indigo-600" />
+              <span>Course Lessons</span>
+            </div>
+            <Button type="button" onClick={addLesson} variant="outline" size="sm">
+              Add Lesson
+            </Button>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {lessons.map((lesson, index) => (
+            <Card key={index} className="p-4 border-2 border-gray-100">
+              <div className="flex items-start justify-between mb-4">
+                <h4 className="font-semibold text-gray-900">Lesson {index + 1}</h4>
+                {lessons.length > 1 && (
+                  <Button
+                    type="button"
+                    onClick={() => removeLesson(index)}
+                    variant="ghost"
+                    size="sm"
+                    className="text-red-600 hover:text-red-800"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+              
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor={`lesson-title-${index}`}>Lesson Title</Label>
+                  <Input
+                    id={`lesson-title-${index}`}
+                    value={lesson.title}
+                    onChange={(e) => handleLessonChange(index, 'title', e.target.value)}
+                    placeholder="Introduction to React"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor={`lesson-duration-${index}`}>Duration (Minutes)</Label>
+                  <Input
+                    id={`lesson-duration-${index}`}
+                    type="number"
+                    min="1"
+                    value={lesson.duration_minutes}
+                    onChange={(e) => handleLessonChange(index, 'duration_minutes', e.target.value)}
+                    placeholder="15"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-2">
+                <Label htmlFor={`lesson-description-${index}`}>Description</Label>
+                <Input
+                  id={`lesson-description-${index}`}
+                  value={lesson.description}
+                  onChange={(e) => handleLessonChange(index, 'description', e.target.value)}
+                  placeholder="Learn the basics of React components"
+                />
+              </div>
+
+              <div className="mt-4 space-y-2">
+                <Label htmlFor={`lesson-youtube-${index}`}>YouTube URL</Label>
+                <Input
+                  id={`lesson-youtube-${index}`}
+                  type="url"
+                  value={lesson.youtube_url}
+                  onChange={(e) => handleLessonChange(index, 'youtube_url', e.target.value)}
+                  placeholder="https://youtube.com/watch?v=example"
+                />
+              </div>
+            </Card>
+          ))}
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end space-x-4">
+        <Button type="button" variant="outline" onClick={() => setFormData({
+          title: '',
+          description: '',
+          category: '',
+          price: '',
+          level: 'beginner',
+          duration_hours: '',
+          thumbnail_url: '',
+          lessons: []
+        })}>
+          Reset Form
+        </Button>
+        <Button type="submit" disabled={loading} className="bg-indigo-600 hover:bg-indigo-700">
+          {loading ? 'Creating Course...' : 'Create Course'}
+        </Button>
+      </div>
+    </form>
+  );
+};
   const [selectedPackage, setSelectedPackage] = useState('basic');
   const [loading, setLoading] = useState(false);
   const { user } = useAuth();
