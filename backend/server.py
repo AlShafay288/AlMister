@@ -72,8 +72,8 @@ class Course(BaseModel):
     id: Optional[str] = None
     title: str = Field(..., min_length=3, max_length=200)
     description: str = Field(..., min_length=10, max_length=2000)
-    instructor_id: str
-    instructor_name: str
+    instructor_id: Optional[str] = None
+    instructor_name: Optional[str] = None
     category: str
     thumbnail_url: str
     price: float = Field(..., gt=0)
