@@ -1085,16 +1085,23 @@ function AppContent() {
     }
   };
 
-  // Fetch instructor courses
-  const fetchInstructorCourses = async () => {
-    if (!user || user.role !== 'instructor') return;
+  // Fetch my courses
+  const fetchMyCourses = async () => {
+    if (!user) return;
     
     try {
-      const response = await api.getCourses();
-      const instructorCourses = response.courses.filter(course => course.instructor_id === user.id);
-      setMyCourses(instructorCourses);
+      if (user.role === 'instructor') {
+        // Fetch instructor's created courses
+        const response = await api.getCourses();
+        const instructorCourses = response.courses.filter(course => course.instructor_id === user.id);
+        setMyCourses(instructorCourses);
+      } else {
+        // Fetch student's enrolled courses
+        const response = await api.getMyCourses();
+        setMyCourses(response.courses);
+      }
     } catch (error) {
-      console.error('Failed to fetch instructor courses:', error);
+      console.error('Failed to fetch my courses:', error);
     }
   };
 
