@@ -442,7 +442,7 @@ const AuthModal = ({ isOpen, onClose }) => {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {isLogin ? 'Sign in to EduZone' : 'Create your account'}
+            {isLogin ? 'Sign in to EDUZONE' : 'Create your account'}
           </DialogTitle>
         </DialogHeader>
         
