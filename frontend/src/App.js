@@ -613,6 +613,394 @@ const CourseDetailModal = ({ course, isOpen, onClose, onEnroll }) => {
   );
 };
 
+// Admin User Management Component
+const AdminUserManagement = () => {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [userModalOpen, setUserModalOpen] = useState(false);
+
+  const fetchUsers = async () => {
+    setLoading(true);
+    try {
+      const response = await api.request('/api/admin/users');
+      setUsers(response.users);
+    } catch (error) {
+      console.error('Failed to fetch users:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  const updateUserRole = async (userId, newRole) => {
+    try {
+      await api.request(`/api/admin/users/${userId}/role`, {
+        method: 'PUT',
+        body: JSON.stringify({ role: newRole })
+      });
+      fetchUsers(); // Refresh list
+    } catch (error) {
+      alert('Failed to update user role: ' + error.message);
+    }
+  };
+
+  const deleteUser = async (userId) => {
+    if (!window.confirm('Are you sure you want to delete this user?')) return;
+    
+    try {
+      await api.request(`/api/admin/users/${userId}`, { method: 'DELETE' });
+      fetchUsers(); // Refresh list
+    } catch (error) {
+      alert('Failed to delete user: ' + error.message);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+        <p className="mt-4 text-gray-600">Loading users...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold">User Management</h2>
+        <div className="text-sm text-gray-600">
+          Total Users: {users.length}
+        </div>
+      </div>
+
+      <div className="grid gap-6">
+        {users.map((user) => (
+          <Card key={user.id} className="p-6">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-4">
+                <Avatar className="h-12 w-12">
+                  <AvatarImage src={`https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&size=48`} />
+                  <AvatarFallback>{user.name.charAt(0).toUpperCase()}</AvatarFallback>
+                </Avatar>
+                <div>
+                  <h3 className="font-semibold text-lg">{user.name}</h3>
+                  <p className="text-gray-600">{user.email}</p>
+                  <div className="flex items-center space-x-2 mt-1">
+                    <Badge className={
+                      user.role === 'admin' ? 'bg-red-100 text-red-800' :
+                      user.role === 'instructor' ? 'bg-blue-100 text-blue-800' :
+                      'bg-green-100 text-green-800'
+                    }>
+                      {user.role}
+                    </Badge>
+                    <span className="text-sm text-gray-500">
+                      Joined: {new Date(user.created_at).toLocaleDateString()}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <Select
+                  value={user.role}
+                  onValueChange={(newRole) => updateUserRole(user.id, newRole)}
+                >
+                  <SelectTrigger className="w-32">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="student">Student</SelectItem>
+                    <SelectItem value="instructor">Instructor</SelectItem>
+                    <SelectItem value="admin">Admin</SelectItem>
+                  </SelectContent>
+                </Select>
+                
+                <Button
+                  onClick={() => deleteUser(user.id)}
+                  variant="outline"
+                  size="sm"
+                  className="text-red-600 hover:text-red-800"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// Admin Analytics Component
+const AdminAnalytics = () => {
+  const [analytics, setAnalytics] = useState({
+    totalUsers: 0,
+    totalCourses: 0,
+    totalEnrollments: 0,
+    totalRevenue: 0,
+    recentTransactions: [],
+    courseStats: [],
+    userGrowth: []
+  });
+  const [loading, setLoading] = useState(true);
+
+  const fetchAnalytics = async () => {
+    setLoading(true);
+    try {
+      const response = await api.request('/api/admin/analytics');
+      setAnalytics(response);
+    } catch (error) {
+      console.error('Failed to fetch analytics:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAnalytics();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
+        <p className="mt-4 text-gray-600">Loading analytics...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      <h2 className="text-2xl font-bold">Platform Analytics</h2>
+      
+      {/* Key Metrics */}
+      <div className="grid md:grid-cols-4 gap-6">
+        <Card>
+          <CardContent className="p-6">
+            <div className="flex items-center space-x-4">
+              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+                <Users className="h-6 w-6 text-blue-600" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{analytics.totalUsers}</div>
+                <div className="text-gray-600">Total Users</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-6">
+            <div className="flex items-center space-x-4">
+              <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
+                <BookOpen className="h-6 w-6 text-green-600" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{analytics.totalCourses}</div>
+                <div className="text-gray-600">Total Courses</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-6">
+            <div className="flex items-center space-x-4">
+              <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center">
+                <Trophy className="h-6 w-6 text-purple-600" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">{analytics.totalEnrollments}</div>
+                <div className="text-gray-600">Enrollments</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-6">
+            <div className="flex items-center space-x-4">
+              <div className="w-12 h-12 bg-yellow-100 rounded-full flex items-center justify-center">
+                <DollarSign className="h-6 w-6 text-yellow-600" />
+              </div>
+              <div>
+                <div className="text-2xl font-bold">${analytics.totalRevenue}</div>
+                <div className="text-gray-600">Total Revenue</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Recent Transactions */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Recent Transactions</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            {analytics.recentTransactions.length === 0 ? (
+              <p className="text-gray-500 text-center py-4">No recent transactions</p>
+            ) : (
+              analytics.recentTransactions.map((transaction, index) => (
+                <div key={index} className="flex items-center justify-between p-4 border rounded-lg">
+                  <div>
+                    <div className="font-semibold">{transaction.course_title || 'Course Purchase'}</div>
+                    <div className="text-sm text-gray-600">{transaction.user_email}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-semibold text-green-600">${transaction.amount}</div>
+                    <div className="text-sm text-gray-500">{new Date(transaction.created_at).toLocaleDateString()}</div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+// Admin Settings Component
+const AdminSettings = () => {
+  const [settings, setSettings] = useState({
+    platformName: 'EDUZONE',
+    allowRegistration: true,
+    requireEmailVerification: false,
+    defaultCurrency: 'USD',
+    platformFee: 10, // Percentage
+    maintenanceMode: false
+  });
+  const [loading, setLoading] = useState(false);
+
+  const handleSaveSettings = async () => {
+    setLoading(true);
+    try {
+      await api.request('/api/admin/settings', {
+        method: 'PUT',
+        body: JSON.stringify(settings)
+      });
+      alert('Settings saved successfully!');
+    } catch (error) {
+      alert('Failed to save settings: ' + error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSettingChange = (key, value) => {
+    setSettings(prev => ({
+      ...prev,
+      [key]: value
+    }));
+  };
+
+  return (
+    <div className="space-y-8">
+      <h2 className="text-2xl font-bold">Platform Settings</h2>
+      
+      <Card>
+        <CardHeader>
+          <CardTitle>General Settings</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="grid md:grid-cols-2 gap-6">
+            <div className="space-y-2">
+              <Label htmlFor="platformName">Platform Name</Label>
+              <Input
+                id="platformName"
+                value={settings.platformName}
+                onChange={(e) => handleSettingChange('platformName', e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="defaultCurrency">Default Currency</Label>
+              <Select 
+                value={settings.defaultCurrency}
+                onValueChange={(value) => handleSettingChange('defaultCurrency', value)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="USD">USD</SelectItem>
+                  <SelectItem value="EUR">EUR</SelectItem>
+                  <SelectItem value="GBP">GBP</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-base">Allow New Registrations</Label>
+                <p className="text-sm text-gray-600">Allow new users to register on the platform</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.allowRegistration}
+                onChange={(e) => handleSettingChange('allowRegistration', e.target.checked)}
+                className="h-4 w-4"
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-base">Require Email Verification</Label>
+                <p className="text-sm text-gray-600">Users must verify their email before accessing courses</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.requireEmailVerification}
+                onChange={(e) => handleSettingChange('requireEmailVerification', e.target.checked)}
+                className="h-4 w-4"
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-base text-red-600">Maintenance Mode</Label>
+                <p className="text-sm text-gray-600">Put the platform in maintenance mode (only admins can access)</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.maintenanceMode}
+                onChange={(e) => handleSettingChange('maintenanceMode', e.target.checked)}
+                className="h-4 w-4"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="platformFee">Platform Fee (%)</Label>
+            <Input
+              id="platformFee"
+              type="number"
+              min="0"
+              max="50"
+              value={settings.platformFee}
+              onChange={(e) => handleSettingChange('platformFee', parseFloat(e.target.value) || 0)}
+            />
+            <p className="text-sm text-gray-600">Percentage fee charged on each course sale</p>
+          </div>
+
+          <Button onClick={handleSaveSettings} disabled={loading} className="w-full">
+            {loading ? 'Saving...' : 'Save Settings'}
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
 // Course Creation Form Component
 const CourseCreationForm = () => {
   const [formData, setFormData] = useState({
